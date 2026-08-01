@@ -7,4 +7,5 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(battle_sim
     src/main.cpp
+    src/core/pokemon.cpp
 )
