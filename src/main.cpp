@@ -1,29 +1,34 @@
 #include <iostream>
 #include "core/pokemon.h"
 #include "core/battleMove.h"
+#include "core/battlePokemon.h"
 
 int main() {
     std::cout << "Battle sim starting" << std::endl;
 
-    //Basic Pokemon construction and stat access
-    Pokemon pikachu("Pikachu", {"Electric"}, 35, 55, 40, 50, 50, 50);
-    std::cout << pikachu.getName() << " has " << pikachu.getCurrentHP() << " HP" << std::endl;
-
-    //changeOppStatus applies the move's status effect to the target
+    //BattleMove mechanics: name, PP tracking
     BattleMove thunderWave("Thunder Wave", "Electric", "Paralyzed", 0, 20, 0);
+    BattleMove recover("Recover", "Normal", "None", 0, 10, 0);
+    std::cout << thunderWave.getName() << " PP: " << thunderWave.getCurrentPP() << "/" << thunderWave.getMaxPP() << std::endl;
+    thunderWave.usePP();
+    std::cout << thunderWave.getName() << " PP after use: " << thunderWave.getCurrentPP() << "/" << thunderWave.getMaxPP() << std::endl;
+
+    //BattlePokemon composes a Pokemon and its moveSet
+    vector<BattleMove> pikachuMoves = {thunderWave, recover};
+    BattlePokemon pikachu("Pikachu", {"Electric"}, 35, 55, 40, 50, 50, 50, pikachuMoves);
+    std::cout << pikachu.getName() << " has " << pikachu.getCurrentHP() << " HP" << std::endl;
+    std::cout << pikachu.getName() << " move count: " << pikachu.getMoveCount() << std::endl;
+    std::cout << "First move: " << pikachu.getMove(0).getName() << std::endl;
+
+    //changeStatus
     std::cout << pikachu.getName() << " status before: " << pikachu.getStatus() << std::endl;
-    thunderWave.changeOppStatus(pikachu, thunderWave.getStatusEffect());
+    pikachu.changeStatus(pikachu.getMove(0).getStatusEffect());
     std::cout << pikachu.getName() << " status after: " << pikachu.getStatus() << std::endl;
 
-    //usePP decrements currentPP
-    thunderWave.usePP();
-    std::cout << thunderWave.getName() << " PP: " << thunderWave.getCurrentPP()<< "/" << thunderWave.getMaxPP() << std::endl;
-
-    //healSelf raises currentHP without exceeding maxHP
-    BattleMove recover("Recover", "Normal", "None", 0, 10, 0);
+    //setCurrentHP raises HP without exceeding maxHP
     pikachu.takeDamage(20);
     std::cout << pikachu.getName() << " HP after damage: " << pikachu.getCurrentHP() << std::endl;
-    recover.healSelf(pikachu, 15);
+    pikachu.setCurrentHP(pikachu.getMaxHP());
     std::cout << pikachu.getName() << " HP after heal: " << pikachu.getCurrentHP() << std::endl;
 
     //takeDamage clamps currentHP to 0 and isFainted reports true
