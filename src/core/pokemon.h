@@ -18,10 +18,12 @@ class Pokemon{
         int sp_attack;
         int sp_defence;
         bool faint;
+        float limit;
         string status;
     
     public:
         Pokemon(string name, vector<string> type, int maxHP, int attack, int speed, int defence, int sp_attack, int sp_defence);
+        //get functions
         string getName();
         int getLevel();
         string getType(int index);
@@ -33,6 +35,15 @@ class Pokemon{
         int getSpAttack();
         int getSpDefence();
         string getStatus();
+        //change functions
+        void changeCurrentHP(int amount);
+        void setCurrentHP(int HP);
+        void changeAttack(int amount);
+        void changeSpeed(int amount);
+        void changeDefence(int amount);
+        void changeSpAttack(int amount);
+        void changeSpDefence(int amount);
+        //special functions
         void takeDamage(int amount);
         void changeStatus(string newStatus);
         bool isFainted();
