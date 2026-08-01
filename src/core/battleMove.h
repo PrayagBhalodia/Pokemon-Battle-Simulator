@@ -3,8 +3,9 @@
 #include <iostream>
 #include <string>
 #include <vector>
-#include "pokemon.h"
 using namespace std;
+
+class BattlePokemon; // Forward Declaration Case (To Prevent circular Depencency)
 
 class BattleMove{
     private : 
@@ -29,9 +30,9 @@ class BattleMove{
     //change function
     void changeCurrentPP(int amount);
     //special functions
-    void changeOppStatus(Pokemon &target,string newStatus);
-    void changeOwnStatus(Pokemon &self,string newStatus);
-    void healSelf(Pokemon &self , int amount);
+    void changeOppStatus(BattlePokemon &target,string newStatus);
+    void changeOwnStatus(BattlePokemon &self,string newStatus);
+    void healSelf(BattlePokemon &self , int amount);
     void usePP();
     bool hasPP();
 };

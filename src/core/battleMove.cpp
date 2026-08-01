@@ -1,4 +1,5 @@
 #include "battleMove.h"
+#include "battlePokemon.h"
 using namespace std;
 BattleMove ::BattleMove(string name, string type, string statusEffect, int priority, int maxPP, int attackPower)
 {
@@ -28,13 +29,13 @@ void BattleMove :: changeCurrentPP(int amount){
     }
 }
 //special functions
-void BattleMove :: changeOppStatus(Pokemon &target,string newStatus){
+void BattleMove :: changeOppStatus(BattlePokemon &target,string newStatus){
     target.changeStatus(newStatus);
 };
-void BattleMove :: changeOwnStatus(Pokemon &self,string newStatus){
+void BattleMove :: changeOwnStatus(BattlePokemon &self,string newStatus){
     self.changeStatus(newStatus);
 };
-void BattleMove :: healSelf(Pokemon &self , int amount){
+void BattleMove :: healSelf(BattlePokemon &self , int amount){
     if(amount+self.getCurrentHP()>self.getMaxHP()){
         self.setCurrentHP(self.getMaxHP());
     }
