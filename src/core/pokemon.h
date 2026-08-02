@@ -18,6 +18,7 @@ class Pokemon{
         int sp_attack;
         int sp_defence;
         bool faint;
+        int sleepForTurns;
         float limit;
         string status;
     
@@ -34,10 +35,13 @@ class Pokemon{
         int getDefence();
         int getSpAttack();
         int getSpDefence();
+        int getSleepForTurns();
         string getStatus();
         //change functions
         void changeCurrentHP(int amount);
         void setCurrentHP(int HP);
+        void setSleepForTurns(int n);
+        void decreaseSleepForTurns();
         void changeAttack(int amount);
         void changeSpeed(int amount);
         void changeDefence(int amount);

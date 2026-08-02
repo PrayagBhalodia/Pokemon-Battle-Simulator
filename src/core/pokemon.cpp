@@ -12,13 +12,17 @@ Pokemon :: Pokemon(string name ,vector<string> type ,int maxHP,int attack,int sp
     this->defence=defence;
     this->sp_attack=sp_attack;
     this->sp_defence=sp_defence;
-    this->status="None";
+    this->status="none";
     this->faint = false;
     this->limit = 0.95;
+    this->sleepForTurns=0;
 }
 //get functions
 string Pokemon:: getName(){
     return this->name;
+}
+int Pokemon :: getSleepForTurns(){
+    return this->sleepForTurns;
 }
 int Pokemon:: getLevel(){
     return this->level;
@@ -53,6 +57,12 @@ string Pokemon::getStatus(){
 //change functions
 void Pokemon :: setCurrentHP(int HP){
     this->currentHP=HP;
+}
+void Pokemon:: setSleepForTurns (int n){
+    this->sleepForTurns = n ;
+}
+void Pokemon:: decreaseSleepForTurns (){
+    this->sleepForTurns -= 1 ;
 }
 void Pokemon:: changeCurrentHP(int amount){
     if (this->currentHP > amount){

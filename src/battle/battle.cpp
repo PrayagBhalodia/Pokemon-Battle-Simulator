@@ -71,47 +71,94 @@ int Battle::calculateDamage(BattlePokemon& attacker, BattlePokemon& defender, Ba
     }
     if(defenceStat <= 0) defenceStat = 1;   //guard against divide-by-zero
     float ratio = (float)attackStat / defenceStat;
-    return (int)(move.getAttackPower() * ratio);
+    int damage = (int)(move.getAttackPower() * ratio);
+
+    //burn halves the physical damage a burned attacker deals
+    if(dmgClass == "physical" && attacker.getStatus() == "burn"){
+        damage /= 2;
+    }
+    return damage;
 }
+
+//End-of-turn tick for damaging statuses (burn, poison).
+void Battle::applyStatusEffect(BattlePokemon& p){
+    string s = p.getStatus();
+    if(s == "burn"){
+        int dmg = p.getMaxHP() / 16;
+        if(dmg < 1) dmg = 1;
+        p.takeDamage(dmg);
+        cout << p.getName() << " is hurt by its burn! (-" << dmg << " HP)" << endl;
+    }
+    else if(s == "poison"){
+        int dmg = p.getMaxHP() / 8;
+        if(dmg < 1) dmg = 1;
+        p.takeDamage(dmg);
+        cout << p.getName() << " is hurt by poison! (-" << dmg << " HP)" << endl;
+    }
+}
+
 
 //Applies a full move: PP, accuracy, damage, healing, and status effect.
 void Battle::executeMove(BattlePokemon& attacker, BattlePokemon& defender, BattleMove& move){
+    string atkStatus = attacker.getStatus();
+
+    if(attacker.getSleepForTurns() > 1){
+        cout << attacker.getName() << " is " << (atkStatus=="freeze"?"frozen solid":"fast asleep") << "!" << endl;
+        attacker.decreaseSleepForTurns();
+        return;
+    }
+    else if(attacker.getSleepForTurns() == 1){
+        cout << attacker.getName() << (atkStatus=="freeze"?" thawed out!":" woke up!") << endl;
+        attacker.decreaseSleepForTurns();
+        attacker.changeStatus("none");
+    }
+    else if(atkStatus == "paralysis"){
+        if(rollChance(25)){
+            cout << attacker.getName() << " is fully paralyzed! It can't move!" << endl;
+            return;
+        }
+    }
+
     move.usePP();
 
-    //accuracy roll: did the move connect at all?
     if(!rollChance(move.getAccuracy())){
         cout << attacker.getName() << "'s attack missed!" << endl;
         return;
     }
 
-    //damage (physical/special only)
     int damage = calculateDamage(attacker, defender, move);
     if(damage > 0){
         defender.takeDamage(damage);
         cout << attacker.getName() <<" used " << move.getName() <<" !"<<endl;
     }
 
-    //healing
     if(move.getHealingPercentage() > 0){
         move.healSelf(attacker);
         cout << attacker.getName() << "'s HP Restored !" << endl;
     }
 
-    //status effect, with its own independent chance
     string effect = move.getStatusEffect();
     if(effect != "none"){
         //ailmentChance == 0 means "guaranteed when the move hits" (primary-effect moves).
         //ailmentChance > 0 means roll that percent (secondary effects like burn).
         bool applies = (move.getAilmentChance() == 0) || rollChance(move.getAilmentChance());
-        if(applies){
-            if(move.getTarget() == "user"){
+
+        BattlePokemon& recipient = (move.getTarget() == "user") ? attacker : defender;
+
+        //only one major status at a time: it fizzles if the recipient already has one
+        if(applies && recipient.getStatus() == "none"){
+            if(move.getTarget() == "user") {
                 move.changeOwnStatus(attacker, effect);
-                cout << attacker.getName() << " is now " << effect << "!" << endl;
             }
             else{
                 move.changeOppStatus(defender, effect);
-                cout << defender.getName() << " is now " << effect << "!" << endl;
+            }                            
+
+            if(effect == "sleep" || effect == "freeze"){
+                uniform_int_distribution<int> distrib(1, 5);
+                recipient.setSleepForTurns(distrib(gen));
             }
+            cout << recipient.getName() << " is now " << effect << "!" << endl;
         }
     }
 }
@@ -121,8 +168,10 @@ bool Battle::selfMovesFirst(BattleMove& userMove, BattleMove& targetMove){
     if(userMove.getPriority() != targetMove.getPriority()){
         return userMove.getPriority() > targetMove.getPriority();
     }
-    if(self.getSpeed() != target.getSpeed()){
-        return self.getSpeed() > target.getSpeed();
+    int selfSpeed   = (self.getStatus()   == "paralysis") ? self.getSpeed()   / 2 : self.getSpeed();
+    int targetSpeed = (target.getStatus() == "paralysis") ? target.getSpeed() / 2 : target.getSpeed();
+    if(selfSpeed != targetSpeed){
+        return selfSpeed > targetSpeed;
     }
     uniform_int_distribution<int> coin(0, 1);
     return coin(gen) == 0;
@@ -133,7 +182,7 @@ void Battle::battleSimulation(){
         int selfIndex   = promptPlayerMove(self);
         int targetIndex = chooseRandomMove(target);
 
-        //Fallback when a pokemon has no PP left on any move: Struggle, a weak physical move that always hits. Created fresh each turn so it always has PP, and declared before the references so it outlives their use.
+        //Fallback when a pokemon has no PP left on any move: Struggle, a weak physical move that always hits. 
         BattleMove struggle("struggle", "normal", "none", "physical", "opponent",0, 100, 0, 0, 1, 10);
 
         BattleMove& userMove   = (selfIndex   == -1) ? struggle : self.getMove(selfIndex);
@@ -142,16 +191,30 @@ void Battle::battleSimulation(){
         //resolve both moves in the correct order, checking for a faint after each
         if(selfMovesFirst(userMove, targetMove)){
             executeMove(self, target, userMove);
-            if(target.isFainted()){ cout << self.getName()   << " wins!" << endl; break; }
+            if(target.isFainted()){ 
+                cout << self.getName()   << " wins!" << endl; break; 
+            }
             executeMove(target, self, targetMove);
-            if(self.isFainted())  { cout << target.getName() << " wins!" << endl; break; }
+            if(self.isFainted())  { 
+                cout << target.getName() << " wins!" << endl; break; 
+            }
         }
         else{
             executeMove(target, self, targetMove);
-            if(self.isFainted())  { cout << target.getName() << " wins!" << endl; break; }
+            if(self.isFainted())  { 
+                cout << target.getName() << " wins!" << endl; break; 
+            }
             executeMove(self, target, userMove);
-            if(target.isFainted()){ cout << self.getName()   << " wins!" << endl; break; }
+            if(target.isFainted()){ 
+                cout << self.getName()   << " wins!" << endl; break; 
+            }
         }
+
+        //end-of-turn: burn/poison chip damage
+        applyStatusEffect(self);
+        if(self.isFainted())  { cout << target.getName() << " wins!" << endl; break; }
+        applyStatusEffect(target);
+        if(target.isFainted()){ cout << self.getName()   << " wins!" << endl; break; }
 
         //both survived the turn: show the HP standing before the next round
         cout << "-- " << self.getName()   << ": " << self.getCurrentHP()   << "/" << self.getMaxHP()   << " HP | "<< target.getName() << ": " << target.getCurrentHP() << "/" << target.getMaxHP() << " HP --"<< endl << endl;

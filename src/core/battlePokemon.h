@@ -25,6 +25,7 @@ class BattlePokemon{
         int getDefence();
         int getSpAttack(); 
         int getSpDefence();
+        int getSleepForTurns();
         string getStatus();
 
         //change functions
@@ -35,6 +36,8 @@ class BattlePokemon{
         void changeDefence(int amount);
         void changeSpAttack(int amount);
         void changeSpDefence(int amount);
+        void setSleepForTurns(int n);
+        void decreaseSleepForTurns();
 
         //special functions
         void takeDamage(int amount);

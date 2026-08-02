@@ -17,6 +17,7 @@ class Battle{
         //turn resolution helpers
         bool rollChance(int percent);                                            //true with `percent`% probability
         int  calculateDamage(BattlePokemon& attacker, BattlePokemon& defender, BattleMove& move);
+        void applyStatusEffect (BattlePokemon& self);
         void executeMove(BattlePokemon& attacker, BattlePokemon& defender, BattleMove& move);
         bool selfMovesFirst(BattleMove& userMove, BattleMove& targetMove);       //priority, then speed, then coin flip
 
