@@ -1,56 +1,43 @@
 #include <iostream>
+#include <vector>
 #include "core/pokemon.h"
 #include "core/battleMove.h"
 #include "core/battlePokemon.h"
+#include "battle/battle.h"
+using namespace std;
 
 int main() {
-    std::cout << "Battle sim starting" << std::endl;
+    cout << "=== Pokemon Battle Simulator ===" << endl;
 
-    //BattleMove mechanics: name, PP tracking
-    BattleMove thunderWave("Thunder Wave", "Electric", "Paralyzed", 0, 20, 0);
-    BattleMove recover("Recover", "Normal", "None", 0, 10, 0);
-    std::cout << thunderWave.getName() << " PP: " << thunderWave.getCurrentPP() << "/" << thunderWave.getMaxPP() << std::endl;
-    thunderWave.usePP();
-    std::cout << thunderWave.getName() << " PP after use: " << thunderWave.getCurrentPP() << "/" << thunderWave.getMaxPP() << std::endl;
+    //BattleMove args: name, type, statusEffect, damageClass, target,
+    //                 priority, accuracy, ailmentChance, healingPercentage, maxPP, attackPower
+    //All string data is lowercase to match the comparisons in Battle.
 
-    //BattlePokemon composes a Pokemon and its moveSet
-    vector<BattleMove> pikachuMoves = {thunderWave, recover};
-    BattlePokemon pikachu("Pikachu", {"Electric"}, 35, 55, 40, 50, 50, 50, pikachuMoves);
-    std::cout << pikachu.getName() << " has " << pikachu.getCurrentHP() << " HP" << std::endl;
-    std::cout << pikachu.getName() << " move count: " << pikachu.getMoveCount() << std::endl;
-    std::cout << "First move: " << pikachu.getMove(0).getName() << std::endl;
+    //--- Pikachu's moves ---
+    BattleMove thunderbolt("thunderbolt", "electric", "paralysis", "special", "opponent", 0, 100, 10, 0, 15, 90);
+    BattleMove quickAttack("quick-attack", "normal", "none", "physical", "opponent", 1, 100, 0, 0, 30, 40);
+    BattleMove thunderWave("thunder-wave", "electric", "paralysis", "status", "opponent", 0, 90, 0, 0, 20, 0);
+    BattleMove tackle("tackle", "normal", "none", "physical", "opponent", 0, 100, 0, 0, 35, 40);
 
-    //changeStatus
-    std::cout << pikachu.getName() << " status before: " << pikachu.getStatus() << std::endl;
-    pikachu.changeStatus(pikachu.getMove(0).getStatusEffect());
-    std::cout << pikachu.getName() << " status after: " << pikachu.getStatus() << std::endl;
+    //--- Charmander's moves ---
+    BattleMove flamethrower("flamethrower", "fire", "burn", "special", "opponent", 0, 100, 10, 0, 15, 90);
+    BattleMove scratch("scratch", "normal", "none", "physical", "opponent", 0, 100, 0, 0, 35, 40);
+    BattleMove recover("recover", "normal", "none", "status", "user", 0, 100, 0, 50, 5, 0);
+    BattleMove ember("ember", "fire", "burn", "special", "opponent", 0, 100, 10, 0, 25, 40);
 
-    //setCurrentHP raises HP without exceeding maxHP
-    pikachu.takeDamage(20);
-    std::cout << pikachu.getName() << " HP after damage: " << pikachu.getCurrentHP() << std::endl;
-    pikachu.setCurrentHP(pikachu.getMaxHP());
-    std::cout << pikachu.getName() << " HP after heal: " << pikachu.getCurrentHP() << std::endl;
+    //BattlePokemon args: name, type, maxHP, attack, speed, defence, sp_attack, sp_defence, moves
+    vector<BattleMove> pikachuMoves    = {thunderbolt, quickAttack, thunderWave, tackle};
+    vector<BattleMove> charmanderMoves = {flamethrower, scratch, recover, ember};
 
-    //takeDamage clamps currentHP to 0 and isFainted reports true
-    pikachu.takeDamage(40);
-    std::cout << pikachu.getName() << " fainted? " << pikachu.isFainted() << std::endl;
+    BattlePokemon pikachu("Pikachu", {"electric"}, 110, 55, 90, 40, 50, 50, pikachuMoves);
+    BattlePokemon charmander("Charmander", {"fire"}, 120, 52, 65, 43, 60, 50, charmanderMoves);
 
-    //changeOppStatus/changeOwnStatus/healSelf now operate on BattlePokemon directly
-    BattleMove tackle("Tackle", "Normal", "None", 0, 35, 40);
-    BattlePokemon opponent("Bulbasaur", {"Grass", "Poison"}, 45, 49, 45, 49, 65, 65, {tackle});
+    cout << pikachu.getName() << " (" << pikachu.getCurrentHP() << " HP) vs "
+         << charmander.getName() << " (" << charmander.getCurrentHP() << " HP)" << endl << endl;
 
-    std::cout << opponent.getName() << " status before: " << opponent.getStatus() << std::endl;
-    thunderWave.changeOppStatus(opponent, thunderWave.getStatusEffect());
-    std::cout << opponent.getName() << " status after: " << opponent.getStatus() << std::endl;
-
-    std::cout << opponent.getName() << " own status before: " << opponent.getStatus() << std::endl;
-    tackle.changeOwnStatus(opponent, "Confused");
-    std::cout << opponent.getName() << " own status after: " << opponent.getStatus() << std::endl;
-
-    opponent.takeDamage(20);
-    std::cout << opponent.getName() << " HP after damage: " << opponent.getCurrentHP() << std::endl;
-    recover.healSelf(opponent, 15);
-    std::cout << opponent.getName() << " HP after healSelf: " << opponent.getCurrentHP() << std::endl;
+    //You control the first pokemon; the second picks moves at random.
+    Battle battle(pikachu, charmander);
+    battle.battleSimulation();
 
     return 0;
 }

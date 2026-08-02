@@ -10,4 +10,5 @@ add_executable(battle_sim
     src/core/pokemon.cpp
     src/core/battleMove.cpp
     src/core/battlePokemon.cpp
+    src/battle/battle.cpp
 )

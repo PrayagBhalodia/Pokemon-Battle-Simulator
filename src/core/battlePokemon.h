@@ -23,7 +23,7 @@ class BattlePokemon{
         int getAttack();
         int getSpeed();
         int getDefence();
-        int getSpAttack();//delegated 
+        int getSpAttack(); 
         int getSpDefence();
         string getStatus();
 
