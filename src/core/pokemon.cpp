@@ -30,6 +30,9 @@ int Pokemon:: getLevel(){
 string Pokemon::  getType(int index){
     return this->type[index];
 }
+int Pokemon:: getTypeCount(){
+    return this->type.size();
+}
 int Pokemon:: getMaxHP(){
     return this->maxHP;
 }

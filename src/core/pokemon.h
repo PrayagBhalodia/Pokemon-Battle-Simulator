@@ -28,6 +28,7 @@ class Pokemon{
         string getName();
         int getLevel();
         string getType(int index);
+        int getTypeCount();
         int getMaxHP();
         int getCurrentHP();
         int getAttack();

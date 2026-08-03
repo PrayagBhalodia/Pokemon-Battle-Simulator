@@ -6,6 +6,7 @@ BattlePokemon::BattlePokemon(string name, vector<string> type, int maxHP, int at
 string BattlePokemon::getName() { return pokemon.getName(); }
 int BattlePokemon::getLevel() { return pokemon.getLevel(); }
 string BattlePokemon::getType(int index) { return pokemon.getType(index); }
+int BattlePokemon::getTypeCount() { return pokemon.getTypeCount(); }
 int BattlePokemon::getMaxHP() { return pokemon.getMaxHP(); }
 int BattlePokemon::getCurrentHP() { return pokemon.getCurrentHP(); }
 int BattlePokemon::getAttack() { return pokemon.getAttack(); }

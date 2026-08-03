@@ -54,7 +54,7 @@ bool Battle::rollChance(int percent){
     return distrib(gen) <= percent;
 }
 
-//Pure damage calculation. Returns 0 for non-damaging (status) moves.
+//Damage calculation: stat split, burn halving, and type effectiveness.
 int Battle::calculateDamage(BattlePokemon& attacker, BattlePokemon& defender, BattleMove& move){
     string dmgClass = move.getDamageClass();
     int attackStat, defenceStat;
@@ -67,16 +67,34 @@ int Battle::calculateDamage(BattlePokemon& attacker, BattlePokemon& defender, Ba
         defenceStat = defender.getSpDefence();
     }
     else{
-        return 0;   //status moves deal no direct damage
+        return 0;   
     }
-    if(defenceStat <= 0) defenceStat = 1;   //guard against divide-by-zero
+    if(defenceStat <= 0) defenceStat = 1;   
     float ratio = (float)attackStat / defenceStat;
     int damage = (int)(move.getAttackPower() * ratio);
 
-    //burn halves the physical damage a burned attacker deals
     if(dmgClass == "physical" && attacker.getStatus() == "burn"){
         damage /= 2;
     }
+
+    //type effectiveness
+    vector<string> defenceTypes;
+    for(int i = 0 ; i < defender.getTypeCount() ; i++){
+        defenceTypes.push_back(defender.getType(i));
+    }
+    float typeMult = typeChart.getNetMultiplier(move.getType(), defenceTypes);
+    damage = (int)(damage * typeMult);
+
+    if(typeMult == 0){
+        cout << "It doesn't affect " << defender.getName() << "..." << endl;
+    }
+    else if(typeMult > 1){
+        cout << "It's super effective!" << endl;
+    }
+    else if(typeMult < 1){
+        cout << "It's not very effective..." << endl;
+    }
+
     return damage;
 }
 
@@ -120,6 +138,7 @@ void Battle::executeMove(BattlePokemon& attacker, BattlePokemon& defender, Battl
     }
 
     move.usePP();
+    cout << attacker.getName() << " used " << move.getName() << "!" << endl;
 
     if(!rollChance(move.getAccuracy())){
         cout << attacker.getName() << "'s attack missed!" << endl;
@@ -129,7 +148,6 @@ void Battle::executeMove(BattlePokemon& attacker, BattlePokemon& defender, Battl
     int damage = calculateDamage(attacker, defender, move);
     if(damage > 0){
         defender.takeDamage(damage);
-        cout << attacker.getName() <<" used " << move.getName() <<" !"<<endl;
     }
 
     if(move.getHealingPercentage() > 0){
@@ -216,7 +234,6 @@ void Battle::battleSimulation(){
         applyStatusEffect(target);
         if(target.isFainted()){ cout << self.getName()   << " wins!" << endl; break; }
 
-        //both survived the turn: show the HP standing before the next round
         cout << "-- " << self.getName()   << ": " << self.getCurrentHP()   << "/" << self.getMaxHP()   << " HP | "<< target.getName() << ": " << target.getCurrentHP() << "/" << target.getMaxHP() << " HP --"<< endl << endl;
     }
 }

@@ -3,12 +3,14 @@
 #include <random>
 #include "../core/battlePokemon.h"
 #include "../core/battleMove.h"
+#include "../core/typeChart.h"
 
 class Battle{
     private:
         BattlePokemon& self;
         BattlePokemon& target;
         std::mt19937 gen;
+        TypeChart typeChart;
 
         //move selection helpers (return a 0-based move index, or -1 if no usable move)
         int promptPlayerMove(BattlePokemon& pokemon);
