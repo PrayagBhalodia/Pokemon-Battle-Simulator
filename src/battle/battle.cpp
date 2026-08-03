@@ -4,7 +4,7 @@
 #include <random>
 using namespace std;
 
-Battle ::Battle(BattlePokemon& self , BattlePokemon& target) : self(self), target(target), gen(random_device{}()){}
+Battle ::Battle(Trainer& user , Trainer& opponent) : self(user), target(opponent), gen(random_device{}()){}
 
 //Shows the player's moves and reads a validated, usable move index from stdin.
 int Battle::promptPlayerMove(BattlePokemon& pokemon){
@@ -186,8 +186,10 @@ bool Battle::selfMovesFirst(BattleMove& userMove, BattleMove& targetMove){
     if(userMove.getPriority() != targetMove.getPriority()){
         return userMove.getPriority() > targetMove.getPriority();
     }
-    int selfSpeed   = (self.getStatus()   == "paralysis") ? self.getSpeed()   / 2 : self.getSpeed();
-    int targetSpeed = (target.getStatus() == "paralysis") ? target.getSpeed() / 2 : target.getSpeed();
+    BattlePokemon& s = self.getActivePokemon();
+    BattlePokemon& t = target.getActivePokemon();
+    int selfSpeed   = (s.getStatus() == "paralysis") ? s.getSpeed() / 2 : s.getSpeed();
+    int targetSpeed = (t.getStatus() == "paralysis") ? t.getSpeed() / 2 : t.getSpeed();
     if(selfSpeed != targetSpeed){
         return selfSpeed > targetSpeed;
     }
@@ -195,45 +197,127 @@ bool Battle::selfMovesFirst(BattleMove& userMove, BattleMove& targetMove){
     return coin(gen) == 0;
 }
 
-void Battle::battleSimulation(){
-    while(true){
-        int selfIndex   = promptPlayerMove(self);
-        int targetIndex = chooseRandomMove(target);
+int Battle::promptSwitchIndex(Trainer& side){
+    cout << "Choose a Pokemon to switch to:" << endl;
+    for(int i = 0; i < side.getTeamSize(); i++){
+        BattlePokemon& p = side.getPokemon(i);
+        string tag = p.isFainted() ? " (fainted)" : (i == side.getActiveIndex() ? " (active)" : "");
+        cout << i+1 << ". " << p.getName() << " " << p.getCurrentHP() << "/" << p.getMaxHP() << " HP" << tag << endl;
+    }
+    int idx;
+    cin >> idx;
+    while(idx < 1 || idx > side.getTeamSize() || side.getPokemon(idx-1).isFainted() || (idx-1) == side.getActiveIndex()){
+        cout << "Please provide a valid index: ";
+        cin >> idx;
+    }
+    return idx - 1;
+}
 
-        //Fallback when a pokemon has no PP left on any move: Struggle, a weak physical move that always hits. 
-        BattleMove struggle("struggle", "normal", "none", "physical", "opponent",0, 100, 0, 0, 1, 10);
+int Battle::randomAliveIndex(Trainer& side){
+    vector<int> alive;
+    for(int i = 0; i < side.getTeamSize(); i++){
+        if(!side.getPokemon(i).isFainted()) alive.push_back(i);
+    }
+    uniform_int_distribution<int> distrib(0, alive.size()-1);
+    return alive[distrib(gen)];
+}
 
-        BattleMove& userMove   = (selfIndex   == -1) ? struggle : self.getMove(selfIndex);
-        BattleMove& targetMove = (targetIndex == -1) ? struggle : target.getMove(targetIndex);
+bool Battle::resolveFaint(Trainer& side){
+    if(!side.getActivePokemon().isFainted()) return false;
+    cout << side.getActivePokemon().getName() << " fainted!" << endl;
 
-        //resolve both moves in the correct order, checking for a faint after each
-        if(selfMovesFirst(userMove, targetMove)){
-            executeMove(self, target, userMove);
-            if(target.isFainted()){ 
-                cout << self.getName()   << " wins!" << endl; break; 
-            }
-            executeMove(target, self, targetMove);
-            if(self.isFainted())  { 
-                cout << target.getName() << " wins!" << endl; break; 
-            }
+    if(!side.hasAlivePokemon()){
+        if(&side == &self){
+            cout << "All your Pokemon have fainted. You lose!" << endl;
         }
         else{
-            executeMove(target, self, targetMove);
-            if(self.isFainted())  { 
-                cout << target.getName() << " wins!" << endl; break; 
+            cout << "All opposing Pokemon have fainted. You win!" << endl;
+        }
+        return true;
+    }
+
+    if(&side == &self){
+        side.switchTo(promptSwitchIndex(side));
+        cout << "Go, " << side.getActivePokemon().getName() << "!" << endl;
+    }
+    else{
+        side.switchTo(randomAliveIndex(side));
+        cout << "The opponent sent out " << side.getActivePokemon().getName() << "!" << endl;
+    }
+    return false;
+}
+
+void Battle::battleSimulation(){
+    cout << self.getActivePokemon().getName() << " vs " << target.getActivePokemon().getName() << "!" << endl << endl;
+
+    while(true){
+        cout << "What will " << self.getName() << " do?" << endl;
+        cout << "1. Fight" << endl;
+        cout << "2. Switch Pokemon" << endl;
+        int choice;
+        cin >> choice;
+        while(choice != 1 && choice != 2){
+            cout << "Invalid choice. Enter 1 (Fight) or 2 (Switch): ";
+            cin >> choice;
+        }
+
+        BattleMove struggle("struggle", "normal", "none", "physical", "opponent", 0, 100, 0, 0, 1, 10);
+
+        if(choice == 2){
+            bool canSwitch = false;
+            for(int i = 0; i < self.getTeamSize(); i++){
+                if(i != self.getActiveIndex() && !self.getPokemon(i).isFainted()){ canSwitch = true; break; }
             }
-            executeMove(self, target, userMove);
-            if(target.isFainted()){ 
-                cout << self.getName()   << " wins!" << endl; break; 
+            if(!canSwitch){
+                cout << "No other Pokemon available to switch to!" << endl;
+                continue;   
+            }
+
+            self.switchTo(promptSwitchIndex(self));
+            cout << "Go, " << self.getActivePokemon().getName() << "!" << endl;
+
+            int tIndex = chooseRandomMove(target.getActivePokemon());
+            BattleMove& targetMove = (tIndex == -1) ? struggle : target.getActivePokemon().getMove(tIndex);
+            executeMove(target.getActivePokemon(), self.getActivePokemon(), targetMove);
+            if(resolveFaint(self)) break;
+        }
+        else{
+            int selfIndex   = promptPlayerMove(self.getActivePokemon());
+            int targetIndex = chooseRandomMove(target.getActivePokemon());
+            BattleMove& userMove   = (selfIndex   == -1) ? struggle : self.getActivePokemon().getMove(selfIndex);
+            BattleMove& targetMove = (targetIndex == -1) ? struggle : target.getActivePokemon().getMove(targetIndex);
+
+            Trainer* first;  BattleMove* firstMove;
+            Trainer* second; BattleMove* secondMove;
+            if(selfMovesFirst(userMove, targetMove)){
+                first = &self;   firstMove = &userMove;
+                second = &target; secondMove = &targetMove;
+            }
+            else{
+                first = &target; firstMove = &targetMove;
+                second = &self;  secondMove = &userMove;
+            }
+
+            executeMove(first->getActivePokemon(), second->getActivePokemon(), *firstMove);
+            if(second->getActivePokemon().isFainted()){
+                if(resolveFaint(*second)) break;
+            }
+            else{
+                executeMove(second->getActivePokemon(), first->getActivePokemon(), *secondMove);
+                if(first->getActivePokemon().isFainted()){
+                    if(resolveFaint(*first)) break;
+                }
             }
         }
 
-        //end-of-turn: burn/poison chip damage
-        applyStatusEffect(self);
-        if(self.isFainted())  { cout << target.getName() << " wins!" << endl; break; }
-        applyStatusEffect(target);
-        if(target.isFainted()){ cout << self.getName()   << " wins!" << endl; break; }
+        //End-of-turn burn/poison chip damage for whoever is now active.
+        applyStatusEffect(self.getActivePokemon());
+        if(resolveFaint(self)) break;
+        applyStatusEffect(target.getActivePokemon());
+        if(resolveFaint(target)) break;
 
-        cout << "-- " << self.getName()   << ": " << self.getCurrentHP()   << "/" << self.getMaxHP()   << " HP | "<< target.getName() << ": " << target.getCurrentHP() << "/" << target.getMaxHP() << " HP --"<< endl << endl;
+        BattlePokemon& s = self.getActivePokemon();
+        BattlePokemon& t = target.getActivePokemon();
+        cout << "-- " << s.getName() << ": " << s.getCurrentHP() << "/" << s.getMaxHP() << " HP | "<< t.getName() << ": " << t.getCurrentHP() << "/" << t.getMaxHP() << " HP --" << endl << endl;
     }
 }

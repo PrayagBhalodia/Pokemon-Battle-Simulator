@@ -1,14 +1,15 @@
 #pragma once
 
 #include <random>
+#include "../trainer/trainer.h"
 #include "../core/battlePokemon.h"
 #include "../core/battleMove.h"
 #include "../core/typeChart.h"
 
 class Battle{
     private:
-        BattlePokemon& self;
-        BattlePokemon& target;
+        Trainer& self;
+        Trainer& target;
         std::mt19937 gen;
         TypeChart typeChart;
 
@@ -23,7 +24,12 @@ class Battle{
         void executeMove(BattlePokemon& attacker, BattlePokemon& defender, BattleMove& move);
         bool selfMovesFirst(BattleMove& userMove, BattleMove& targetMove);       //priority, then speed, then coin flip
 
+        //team/switch helpers
+        int  promptSwitchIndex(Trainer& side);   //player picks a valid replacement 
+        int  randomAliveIndex(Trainer& side);    //opponent's random replacement 
+        bool resolveFaint(Trainer& side);        //replace a fainted active, or return true if the side is wiped out
+
     public:
-        Battle(BattlePokemon& self , BattlePokemon& target);
+        Battle(Trainer& self , Trainer& target);
         void battleSimulation();
 };
