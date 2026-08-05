@@ -38,6 +38,7 @@ class Pokemon{
         int getSpDefence();
         int getSleepForTurns();
         string getStatus();
+
         //change functions
         void changeCurrentHP(int amount);
         void setCurrentHP(int HP);
@@ -48,6 +49,7 @@ class Pokemon{
         void changeDefence(int amount);
         void changeSpAttack(int amount);
         void changeSpDefence(int amount);
+        
         //special functions
         void takeDamage(int amount);
         void changeStatus(string newStatus);

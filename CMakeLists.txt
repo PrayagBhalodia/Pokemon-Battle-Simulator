@@ -13,4 +13,6 @@ add_executable(battle_sim
     src/battle/battle.cpp
     src/core/typeChart.cpp
     src/trainer/trainer.cpp
+    src/data/moveDex.cpp
+    src/data/pokeDex.cpp
 )
