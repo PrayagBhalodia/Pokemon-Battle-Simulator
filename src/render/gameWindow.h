@@ -1,7 +1,5 @@
 #pragma once
 
-#include "../trainer/trainer.h"
-
-//Opens the SDL2 battle window for the two trainers' active Pokemon
-//and runs the render loop until the user closes it.
-void runGameWindow(Trainer& player, Trainer& opponent);
+//Opens the window and runs the whole game: graphical team selection,
+//then the battle, then a result screen. Closes when the window is closed.
+void runGame();

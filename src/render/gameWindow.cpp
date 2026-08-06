@@ -1,11 +1,14 @@
 #include "gameWindow.h"
 #include "../battle/battle.h"
+#include "../data/pokeDex.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 #include <SDL2/SDL_image.h>
 #include <iostream>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <random>
 #include <cctype>
 #include <cmath>
 using namespace std;
@@ -14,7 +17,6 @@ static const int WINDOW_WIDTH  = 900;
 static const int WINDOW_HEIGHT = 540;
 static const char* FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 
-//UI screens.
 enum Menu { MAIN, MOVES, SWITCH_MENU, MESSAGE, OVER };
 
 static string toLower(string s){ for(char& c : s) c = tolower((unsigned char)c); return s; }
@@ -36,11 +38,6 @@ static SDL_Texture* loadTexture(SDL_Renderer* renderer, const string& path){
     SDL_Texture* tex = IMG_LoadTexture(renderer, path.c_str());
     if(!tex) cout << "IMG_LoadTexture failed (" << path << "): " << IMG_GetError() << endl;
     return tex;
-}
-
-static void drawSprite(SDL_Renderer* renderer, SDL_Texture* tex, int x, int y, int w, int h){
-    SDL_Rect dst = { x, y, w, h };
-    if(tex) SDL_RenderCopy(renderer, tex, nullptr, &dst);
 }
 
 static void drawPanel3(SDL_Renderer* renderer, int x, int y, int w, int h,
@@ -77,11 +74,31 @@ static SDL_Color hpColor(float frac){
     return { 220, 72, 72, 255 };
 }
 
-//Move `cur` toward `target` by at most `speed`, without overshooting.
 static float approach(float cur, float target, float speed){
     if(cur < target - speed) return cur + speed;
     if(cur > target + speed) return cur - speed;
     return target;
+}
+
+static SDL_Color typeColor(const string& t){
+    if(t == "fire")     return { 230, 110,  60, 255 };
+    if(t == "water")    return {  80, 140, 230, 255 };
+    if(t == "grass")    return {  90, 175,  80, 255 };
+    if(t == "electric") return { 210, 180,  40, 255 };
+    if(t == "ice")      return {  90, 180, 200, 255 };
+    if(t == "fighting") return { 190,  80,  70, 255 };
+    if(t == "poison")   return { 150,  90, 170, 255 };
+    if(t == "ground")   return { 190, 160,  90, 255 };
+    if(t == "flying")   return { 120, 140, 210, 255 };
+    if(t == "psychic")  return { 225, 100, 140, 255 };
+    if(t == "bug")      return { 140, 170,  60, 255 };
+    if(t == "rock")     return { 165, 145,  90, 255 };
+    if(t == "ghost")    return { 110,  90, 160, 255 };
+    if(t == "dragon")   return { 110,  90, 200, 255 };
+    if(t == "dark")     return {  90,  80,  95, 255 };
+    if(t == "steel")    return { 130, 130, 155, 255 };
+    if(t == "fairy")    return { 215, 130, 190, 255 };
+    return { 90, 90, 100, 255 };   //normal / unknown
 }
 
 static void drawOption(SDL_Renderer* renderer, TTF_Font* font, const string& label,
@@ -89,7 +106,6 @@ static void drawOption(SDL_Renderer* renderer, TTF_Font* font, const string& lab
     drawText(renderer, font, (selected ? "▶ " : "   ") + label, x, y, color);
 }
 
-//A small coloured tag (PAR/BRN/PSN/SLP/FRZ) for the current status; nothing if healthy.
 static void drawStatusBadge(SDL_Renderer* renderer, TTF_Font* font, int x, int y, const string& status){
     if(status.empty() || status == "none") return;
     string abbr; SDL_Color col; SDL_Color txt = { 250, 250, 250, 255 };
@@ -99,7 +115,6 @@ static void drawStatusBadge(SDL_Renderer* renderer, TTF_Font* font, int x, int y
     else if(status == "sleep"){ abbr = "SLP"; col = { 120, 120, 140, 255 }; }
     else if(status == "freeze"){ abbr = "FRZ"; col = { 96, 190, 230, 255 }; txt = { 40, 50, 60, 255 }; }
     else { abbr = "???"; col = { 90, 90, 100, 255 }; }
-
     SDL_Rect box = { x, y, 58, 24 };
     SDL_SetRenderDrawColor(renderer, 40, 40, 48, 255); SDL_RenderFillRect(renderer, &box);
     SDL_Rect inner = { x + 2, y + 2, 54, 20 };
@@ -107,7 +122,18 @@ static void drawStatusBadge(SDL_Renderer* renderer, TTF_Font* font, int x, int y
     drawText(renderer, font, abbr, x + 12, y + 2, txt);
 }
 
-void runGameWindow(Trainer& player, Trainer& opponent){
+//Row of party balls: filled = alive, grey = fainted.
+static void drawParty(SDL_Renderer* renderer, Trainer& t, int x, int y){
+    for(int i = 0; i < t.getTeamSize(); i++){
+        int cx = x + i * 26;
+        fillEllipse(renderer, cx, y, 9, 9, SDL_Color{ 40, 40, 48, 255 });
+        SDL_Color c = t.getPokemon(i).isFainted() ? SDL_Color{ 120, 120, 130, 255 }
+                                                  : SDL_Color{ 96, 200, 110, 255 };
+        fillEllipse(renderer, cx, y, 7, 7, c);
+    }
+}
+
+void runGame(){
     if(SDL_Init(SDL_INIT_VIDEO) != 0){ cout << "SDL_Init: " << SDL_GetError() << endl; return; }
     if(TTF_Init() != 0){ cout << "TTF_Init: " << TTF_GetError() << endl; SDL_Quit(); return; }
     IMG_Init(IMG_INIT_PNG);
@@ -121,11 +147,8 @@ void runGameWindow(Trainer& player, Trainer& opponent){
     TTF_Font* nameFont  = TTF_OpenFont(FONT_PATH, 24);
     TTF_Font* uiFont    = TTF_OpenFont(FONT_PATH, 26);
     TTF_Font* smallFont = TTF_OpenFont(FONT_PATH, 18);
+    TTF_Font* tinyFont  = TTF_OpenFont(FONT_PATH, 15);
     if(!nameFont) cout << "TTF_OpenFont: " << TTF_GetError() << endl;
-
-    SDL_Texture* oppSprite = nullptr;
-    SDL_Texture* playerSprite = nullptr;
-    string loadedOpp, loadedYou;
 
     SDL_Color dark    = { 56, 56, 64, 255 };
     SDL_Color white   = { 250, 250, 250, 255 };
@@ -136,191 +159,297 @@ void runGameWindow(Trainer& player, Trainer& opponent){
     SDL_Color platform= { 124, 202, 100, 255 };
     SDL_Color hpLabel = { 240, 176, 40, 255 };
     SDL_Color faintCol= { 170, 90, 90, 255 };
+    SDL_Color pickCol = { 90, 180, 100, 255 };
 
-    //The battle engine, driven by this loop.
-    Battle battle(player, opponent);
-
-    Menu menu = MAIN;
-    int cursor = 0;
-    vector<BattleEvent> msgQueue; //current turn's events, revealed one line at a time
-    size_t msgIndex = 0;
-    bool forcedSwitch = false;    //player's active fainted -> must switch
-
-    //Animated HP values (glide toward the target each frame; snap when the Pokemon changes).
-    string animOppName, animYouName;
-    float animOppHp = 0, animYouHp = 0;
-
-    //After the message queue is drained, decide the next screen.
-    auto afterMessages = [&](){
-        if(battle.isOver()){ menu = OVER; }
-        else if(battle.needsPlayerSwitch()){ forcedSwitch = true; menu = SWITCH_MENU; cursor = 0; }
-        else { forcedSwitch = false; menu = MAIN; cursor = 0; }
-    };
-    auto startMessages = [&](){
-        msgQueue = battle.getLog();
-        msgIndex = 0;
-        if(msgQueue.empty()) afterMessages();
-        else menu = MESSAGE;
-    };
-
+    vector<string> roster = getAllPokemonNames();
     bool running = true;
     SDL_Event event;
-    while(running){
-        int optionCount = (menu == MAIN)        ? 2
-                        : (menu == MOVES)       ? player.getActivePokemon().getMoveCount()
-                        : (menu == SWITCH_MENU) ? player.getTeamSize()
-                        :                         1;
 
+    //================= TEAM SELECTION PHASE =================
+    const int COLS = 4;
+    int selCursor = 0;
+    vector<int> picks;
+    SDL_Texture* preview = nullptr;
+    string previewName;
+    bool selecting = true;
+
+    while(running && selecting){
         while(SDL_PollEvent(&event)){
             if(event.type == SDL_QUIT){ running = false; }
             else if(event.type == SDL_KEYDOWN){
                 SDL_Keycode k = event.key.keysym.sym;
-                bool confirm = (k == SDLK_RETURN || k == SDLK_z);
-                bool back    = (k == SDLK_ESCAPE || k == SDLK_x);
-
-                //cursor movement (only on the menus that have a cursor)
-                if(menu == MAIN || menu == MOVES || menu == SWITCH_MENU){
-                    if(k == SDLK_UP || k == SDLK_LEFT)   cursor = (cursor - 1 + optionCount) % optionCount;
-                    if(k == SDLK_DOWN || k == SDLK_RIGHT) cursor = (cursor + 1) % optionCount;
-                }
-
-                if(menu == MAIN){
-                    if(confirm) { menu = (cursor == 0) ? MOVES : SWITCH_MENU; cursor = 0; }
-                }
-                else if(menu == MOVES){
-                    if(back) { menu = MAIN; cursor = 0; }
-                    else if(confirm){ battle.takeTurnWithMove(cursor); startMessages(); }
-                }
-                else if(menu == SWITCH_MENU){
-                    if(back && !forcedSwitch){ menu = MAIN; cursor = 0; }
-                    else if(confirm){
-                        bool legal = (cursor != player.getActiveIndex()) && !player.getPokemon(cursor).isFainted();
-                        if(legal){
-                            if(forcedSwitch) battle.forcePlayerSwitch(cursor);
-                            else             battle.takeTurnWithSwitch(cursor);
-                            startMessages();
-                        }
+                if(k == SDLK_LEFT  && selCursor % COLS > 0) selCursor--;
+                if(k == SDLK_RIGHT && selCursor % COLS < COLS-1 && selCursor+1 < (int)roster.size()) selCursor++;
+                if(k == SDLK_UP    && selCursor - COLS >= 0) selCursor -= COLS;
+                if(k == SDLK_DOWN  && selCursor + COLS < (int)roster.size()) selCursor += COLS;
+                if((k == SDLK_BACKSPACE || k == SDLK_x) && !picks.empty()) picks.pop_back();
+                if(k == SDLK_RETURN || k == SDLK_z){
+                    if((int)picks.size() < 3){
+                        if(find(picks.begin(), picks.end(), selCursor) == picks.end())
+                            picks.push_back(selCursor);
+                    } else {
+                        selecting = false;   //3 chosen -> start the battle
                     }
                 }
-                else if(menu == MESSAGE){
-                    if(confirm){
-                        msgIndex++;
-                        if(msgIndex >= msgQueue.size()) afterMessages();
-                    }
-                }
-                //OVER: only the window-close quits.
             }
         }
+        if(!running) break;
 
-        //--- live active Pokemon (used for the menus) ---
-        BattlePokemon& opp = opponent.getActivePokemon();
-        BattlePokemon& you = player.getActivePokemon();
-
-        //--- what to DISPLAY: during message playback use that line's snapshot,
-        //    otherwise the live state ---
-        string dOppName = opp.getName(); int dOppLv = opp.getLevel(); int dOppHp = opp.getCurrentHP(); int dOppMax = opp.getMaxHP(); string dOppStatus = opp.getStatus();
-        string dYouName = you.getName(); int dYouLv = you.getLevel(); int dYouHp = you.getCurrentHP(); int dYouMax = you.getMaxHP(); string dYouStatus = you.getStatus();
-        if(menu == MESSAGE && msgIndex < msgQueue.size()){
-            const BattleEvent& e = msgQueue[msgIndex];
-            dOppName = e.oppName; dOppLv = e.oppLevel; dOppHp = e.oppHp; dOppMax = e.oppMax; dOppStatus = e.oppStatus;
-            dYouName = e.youName; dYouLv = e.youLevel; dYouHp = e.youHp; dYouMax = e.youMax; dYouStatus = e.youStatus;
+        if(roster[selCursor] != previewName){
+            if(preview) SDL_DestroyTexture(preview);
+            preview = loadTexture(renderer, "assets/sprites/front/" + roster[selCursor] + ".png");
+            previewName = roster[selCursor];
         }
 
-        if(toLower(dOppName) != loadedOpp){
-            if(oppSprite) SDL_DestroyTexture(oppSprite);
-            oppSprite = loadTexture(renderer, "assets/sprites/front/" + toLower(dOppName) + ".png");
-            loadedOpp = toLower(dOppName);
-        }
-        if(toLower(dYouName) != loadedYou){
-            if(playerSprite) SDL_DestroyTexture(playerSprite);
-            playerSprite = loadTexture(renderer, "assets/sprites/back/" + toLower(dYouName) + ".png");
-            loadedYou = toLower(dYouName);
-        }
-
-        //--- animate the HP bars gliding toward the displayed target ---
-        if(dOppName != animOppName){ animOppName = dOppName; animOppHp = dOppHp; }   //switch: snap
-        else { float sp = dOppMax * 0.03f; if(sp < 1) sp = 1; animOppHp = approach(animOppHp, (float)dOppHp, sp); }
-        if(dYouName != animYouName){ animYouName = dYouName; animYouHp = dYouHp; }
-        else { float sp = dYouMax * 0.03f; if(sp < 1) sp = 1; animYouHp = approach(animYouHp, (float)dYouHp, sp); }
-
-        float oppHp    = (dOppMax > 0) ? animOppHp / dOppMax : 0.0f;
-        float playerHp = (dYouMax > 0) ? animYouHp / dYouMax : 0.0f;
-
-        //--- background + platforms ---
         SDL_SetRenderDrawColor(renderer, 234, 244, 226, 255);
         SDL_RenderClear(renderer);
-        SDL_SetRenderDrawColor(renderer, 216, 232, 210, 255);
-        for(int y = 0; y < 400; y += 6) SDL_RenderDrawLine(renderer, 0, y, WINDOW_WIDTH, y);
-        fillEllipse(renderer, 700, 190, 150, 30, platform);
-        fillEllipse(renderer, 205, 392, 175, 34, platform);
+        drawText(renderer, nameFont, "CHOOSE YOUR TEAM  (pick 3)", 30, 24, dark);
 
-        //--- opponent + player boxes ---
-        drawSprite(renderer, oppSprite, 610, 15, 180, 180);
-        drawPanel3(renderer, 24, 30, 350, 80, cream, gold, outline);
-        drawText(renderer, nameFont, toUpper(dOppName), 42, 38, dark);
-        drawText(renderer, smallFont, "Lv" + to_string(dOppLv), 300, 46, dark);
-        drawText(renderer, smallFont, "HP", 42, 80, hpLabel);
-        drawBar(renderer, 78, 82, 270, 12, oppHp, hpColor(oppHp));
-        drawStatusBadge(renderer, smallFont, 28, 116, dOppStatus);
-
-        drawSprite(renderer, playerSprite, 95, 205, 210, 210);
-        drawPanel3(renderer, 520, 278, 360, 112, cream, gold, outline);
-        drawText(renderer, nameFont, toUpper(dYouName), 538, 286, dark);
-        drawText(renderer, smallFont, "Lv" + to_string(dYouLv), 812, 294, dark);
-        drawText(renderer, smallFont, "HP", 538, 328, hpLabel);
-        drawBar(renderer, 574, 330, 270, 12, playerHp, hpColor(playerHp));
-        drawText(renderer, smallFont, to_string((int)lround(animYouHp)) + " / " + to_string(dYouMax), 720, 350, dark);
-        drawStatusBadge(renderer, smallFont, 524, 250, dYouStatus);
-
-        //--- bottom-left message box ---
-        drawPanel3(renderer, 0, 400, 560, 140, msgBlue, cream, outline);
-        if(menu == MAIN){
-            drawText(renderer, uiFont, "What will", 34, 432, white);
-            drawText(renderer, uiFont, toUpper(you.getName()) + " do?", 34, 472, white);
-        } else if(menu == MOVES){
-            BattleMove& m = you.getMove(cursor);
-            drawText(renderer, uiFont, "Choose a move:", 34, 432, white);
-            drawText(renderer, smallFont, toUpper(m.getType()) + "   PP " +
-                     to_string(m.getCurrentPP()) + "/" + to_string(m.getMaxPP()), 34, 478, white);
-        } else if(menu == SWITCH_MENU){
-            drawText(renderer, uiFont, forcedSwitch ? "Send in which" : "Switch to which", 34, 432, white);
-            drawText(renderer, uiFont, "Pokemon?", 34, 472, white);
-        } else if(menu == MESSAGE){
-            if(msgIndex < msgQueue.size()) drawText(renderer, smallFont, msgQueue[msgIndex].message, 34, 448, white);
-            drawText(renderer, smallFont, "▶ Z", 500, 505, white);
-        } else { //OVER
-            drawText(renderer, uiFont, battle.playerWon() ? "You won!" : "You lost...", 34, 432, white);
-            drawText(renderer, smallFont, "Close the window to exit.", 34, 480, white);
+        //grid of names
+        for(int i = 0; i < (int)roster.size(); i++){
+            int col = i % COLS, row = i / COLS;
+            bool picked = find(picks.begin(), picks.end(), i) != picks.end();
+            drawOption(renderer, smallFont, roster[i], 30 + col * 165, 74 + row * 22,
+                       i == selCursor, picked ? pickCol : dark);
         }
 
-        //--- bottom-right options box ---
-        drawPanel3(renderer, 560, 400, 340, 140, white, white, outline);
-        if(menu == MAIN){
-            drawOption(renderer, uiFont, "BATTLE", 590, 432, cursor == 0, dark);
-            drawOption(renderer, uiFont, "SWITCH", 590, 482, cursor == 1, dark);
-        }
-        else if(menu == MOVES){
-            for(int i = 0; i < you.getMoveCount(); i++){
-                int col = i % 2, row = i / 2;
-                drawOption(renderer, smallFont, you.getMove(i).getName(),
-                           580 + col * 165, 420 + row * 46, cursor == i, dark);
-            }
-        }
-        else if(menu == SWITCH_MENU){
-            for(int i = 0; i < player.getTeamSize(); i++){
-                BattlePokemon& p = player.getPokemon(i);
-                string label = p.getName() + "  " + to_string(p.getCurrentHP()) + "/" + to_string(p.getMaxHP());
-                drawOption(renderer, smallFont, label, 580, 415 + i * 30, cursor == i,
-                           p.isFainted() ? faintCol : dark);
-            }
-        }
+        //preview sprite of the highlighted Pokemon
+        SDL_Rect pv = { 700, 250, 150, 150 };
+        if(preview) SDL_RenderCopy(renderer, preview, nullptr, &pv);
+        drawText(renderer, nameFont, toUpper(roster[selCursor]), 700, 405, dark);
+
+        //chosen team + controls
+        string team = "Your team: ";
+        for(int idx : picks) team += roster[idx] + "  ";
+        drawText(renderer, smallFont, team, 30, 500, pickCol);
+        drawText(renderer, tinyFont, "Arrows: move    Z: pick    X: remove    (pick 3, then Z to START)", 30, 522, dark);
 
         SDL_RenderPresent(renderer);
         SDL_Delay(16);
     }
+    if(preview) SDL_DestroyTexture(preview);
 
-    if(oppSprite)    SDL_DestroyTexture(oppSprite);
-    if(playerSprite) SDL_DestroyTexture(playerSprite);
+    //================= BUILD TEAMS =================
+    Trainer* playerPtr = nullptr;
+    Trainer* rivalPtr = nullptr;
+    if(running){
+        vector<BattlePokemon> yourTeam;
+        for(int idx : picks) yourTeam.push_back(getPokemon(roster[idx]));
+
+        mt19937 rng(random_device{}());
+        vector<int> pool(roster.size());
+        for(size_t i = 0; i < pool.size(); i++) pool[i] = (int)i;
+        shuffle(pool.begin(), pool.end(), rng);
+        vector<BattlePokemon> rivalTeam;
+        for(int i = 0; i < 3; i++) rivalTeam.push_back(getPokemon(roster[pool[i]]));
+
+        playerPtr = new Trainer(yourTeam, "You");
+        rivalPtr  = new Trainer(rivalTeam, "Rival");
+    }
+
+    //================= BATTLE PHASE =================
+    if(running && playerPtr && rivalPtr){
+        Trainer& player = *playerPtr;
+        Trainer& opponent = *rivalPtr;
+        Battle battle(player, opponent);
+
+        SDL_Texture* oppSprite = nullptr;
+        SDL_Texture* playerSprite = nullptr;
+        string loadedOpp, loadedYou;
+
+        Menu menu = MAIN;
+        int cursor = 0;
+        vector<BattleEvent> msgQueue;
+        size_t msgIndex = 0;
+        bool forcedSwitch = false;
+        string animOppName, animYouName;
+        float animOppHp = 0, animYouHp = 0;
+        long frame = 0;
+
+        auto afterMessages = [&](){
+            if(battle.isOver()){ menu = OVER; }
+            else if(battle.needsPlayerSwitch()){ forcedSwitch = true; menu = SWITCH_MENU; cursor = 0; }
+            else { forcedSwitch = false; menu = MAIN; cursor = 0; }
+        };
+        auto startMessages = [&](){
+            msgQueue = battle.getLog();
+            msgIndex = 0;
+            if(msgQueue.empty()) afterMessages();
+            else menu = MESSAGE;
+        };
+
+        while(running){
+            frame++;
+            int optionCount = (menu == MAIN)        ? 2
+                            : (menu == MOVES)       ? player.getActivePokemon().getMoveCount()
+                            : (menu == SWITCH_MENU) ? player.getTeamSize()
+                            :                         1;
+
+            while(SDL_PollEvent(&event)){
+                if(event.type == SDL_QUIT){ running = false; }
+                else if(event.type == SDL_KEYDOWN){
+                    SDL_Keycode k = event.key.keysym.sym;
+                    bool confirm = (k == SDLK_RETURN || k == SDLK_z);
+                    bool back    = (k == SDLK_ESCAPE || k == SDLK_x);
+                    if(menu == MAIN || menu == MOVES || menu == SWITCH_MENU){
+                        if(k == SDLK_UP || k == SDLK_LEFT)   cursor = (cursor - 1 + optionCount) % optionCount;
+                        if(k == SDLK_DOWN || k == SDLK_RIGHT) cursor = (cursor + 1) % optionCount;
+                    }
+                    if(menu == MAIN){
+                        if(confirm){ menu = (cursor == 0) ? MOVES : SWITCH_MENU; cursor = 0; }
+                    }
+                    else if(menu == MOVES){
+                        if(back){ menu = MAIN; cursor = 0; }
+                        else if(confirm){ battle.takeTurnWithMove(cursor); startMessages(); }
+                    }
+                    else if(menu == SWITCH_MENU){
+                        if(back && !forcedSwitch){ menu = MAIN; cursor = 0; }
+                        else if(confirm){
+                            bool legal = (cursor != player.getActiveIndex()) && !player.getPokemon(cursor).isFainted();
+                            if(legal){
+                                if(forcedSwitch) battle.forcePlayerSwitch(cursor);
+                                else             battle.takeTurnWithSwitch(cursor);
+                                startMessages();
+                            }
+                        }
+                    }
+                    else if(menu == MESSAGE){
+                        if(confirm){ msgIndex++; if(msgIndex >= msgQueue.size()) afterMessages(); }
+                    }
+                }
+            }
+
+            BattlePokemon& opp = opponent.getActivePokemon();
+            BattlePokemon& you = player.getActivePokemon();
+
+            //display values: snapshot during message playback, else live
+            string dOppName = opp.getName(); int dOppLv = opp.getLevel(); int dOppHp = opp.getCurrentHP(); int dOppMax = opp.getMaxHP(); string dOppStatus = opp.getStatus();
+            string dYouName = you.getName(); int dYouLv = you.getLevel(); int dYouHp = you.getCurrentHP(); int dYouMax = you.getMaxHP(); string dYouStatus = you.getStatus();
+            if(menu == MESSAGE && msgIndex < msgQueue.size()){
+                const BattleEvent& e = msgQueue[msgIndex];
+                dOppName = e.oppName; dOppLv = e.oppLevel; dOppHp = e.oppHp; dOppMax = e.oppMax; dOppStatus = e.oppStatus;
+                dYouName = e.youName; dYouLv = e.youLevel; dYouHp = e.youHp; dYouMax = e.youMax; dYouStatus = e.youStatus;
+            }
+
+            if(toLower(dOppName) != loadedOpp){
+                if(oppSprite) SDL_DestroyTexture(oppSprite);
+                oppSprite = loadTexture(renderer, "assets/sprites/front/" + toLower(dOppName) + ".png");
+                loadedOpp = toLower(dOppName);
+            }
+            if(toLower(dYouName) != loadedYou){
+                if(playerSprite) SDL_DestroyTexture(playerSprite);
+                playerSprite = loadTexture(renderer, "assets/sprites/back/" + toLower(dYouName) + ".png");
+                loadedYou = toLower(dYouName);
+            }
+
+            //animate HP toward target (snap if the Pokemon changed)
+            if(dOppName != animOppName){ animOppName = dOppName; animOppHp = dOppHp; }
+            else { float sp = dOppMax * 0.03f; if(sp < 1) sp = 1; animOppHp = approach(animOppHp, (float)dOppHp, sp); }
+            if(dYouName != animYouName){ animYouName = dYouName; animYouHp = dYouHp; }
+            else { float sp = dYouMax * 0.03f; if(sp < 1) sp = 1; animYouHp = approach(animYouHp, (float)dYouHp, sp); }
+            float oppHp    = (dOppMax > 0) ? animOppHp / dOppMax : 0.0f;
+            float playerHp = (dYouMax > 0) ? animYouHp / dYouMax : 0.0f;
+
+            //hit-shake while a bar is still draining; faint drop+fade at 0 HP
+            int oppShake = (animOppHp > dOppHp + 0.5f) ? (((frame / 2) % 2) ? 6 : -6) : 0;
+            int youShake = (animYouHp > dYouHp + 0.5f) ? (((frame / 2) % 2) ? 6 : -6) : 0;
+            int oppDrop  = (dOppHp <= 0) ? 46 : 0;   Uint8 oppAlpha = (dOppHp <= 0) ? 110 : 255;
+            int youDrop  = (dYouHp <= 0) ? 46 : 0;   Uint8 youAlpha = (dYouHp <= 0) ? 110 : 255;
+
+            //--- background + platforms ---
+            SDL_SetRenderDrawColor(renderer, 234, 244, 226, 255);
+            SDL_RenderClear(renderer);
+            SDL_SetRenderDrawColor(renderer, 216, 232, 210, 255);
+            for(int y = 0; y < 400; y += 6) SDL_RenderDrawLine(renderer, 0, y, WINDOW_WIDTH, y);
+            fillEllipse(renderer, 700, 190, 150, 30, platform);
+            fillEllipse(renderer, 205, 392, 175, 34, platform);
+
+            //--- opponent sprite (with shake/faint) + info box ---
+            if(oppSprite){
+                SDL_SetTextureAlphaMod(oppSprite, oppAlpha);
+                SDL_Rect d = { 610 + oppShake, 15 + oppDrop, 180, 180 };
+                SDL_RenderCopy(renderer, oppSprite, nullptr, &d);
+                SDL_SetTextureAlphaMod(oppSprite, 255);
+            }
+            drawPanel3(renderer, 24, 30, 350, 80, cream, gold, outline);
+            drawText(renderer, nameFont, toUpper(dOppName), 42, 38, dark);
+            drawText(renderer, smallFont, "Lv" + to_string(dOppLv), 300, 46, dark);
+            drawText(renderer, smallFont, "HP", 42, 80, hpLabel);
+            drawBar(renderer, 78, 82, 270, 12, oppHp, hpColor(oppHp));
+            drawStatusBadge(renderer, smallFont, 28, 116, dOppStatus);
+            drawParty(renderer, opponent, 214, 124);
+
+            //--- player sprite (with shake/faint) + info box ---
+            if(playerSprite){
+                SDL_SetTextureAlphaMod(playerSprite, youAlpha);
+                SDL_Rect d = { 95 + youShake, 205 + youDrop, 210, 210 };
+                SDL_RenderCopy(renderer, playerSprite, nullptr, &d);
+                SDL_SetTextureAlphaMod(playerSprite, 255);
+            }
+            drawPanel3(renderer, 520, 278, 360, 112, cream, gold, outline);
+            drawText(renderer, nameFont, toUpper(dYouName), 538, 286, dark);
+            drawText(renderer, smallFont, "Lv" + to_string(dYouLv), 812, 294, dark);
+            drawText(renderer, smallFont, "HP", 538, 328, hpLabel);
+            drawBar(renderer, 574, 330, 270, 12, playerHp, hpColor(playerHp));
+            drawText(renderer, smallFont, to_string((int)lround(animYouHp)) + " / " + to_string(dYouMax), 720, 350, dark);
+            drawStatusBadge(renderer, smallFont, 524, 250, dYouStatus);
+            drawParty(renderer, player, 710, 256);
+
+            //--- bottom-left message box ---
+            drawPanel3(renderer, 0, 400, 560, 140, msgBlue, cream, outline);
+            if(menu == MAIN){
+                drawText(renderer, uiFont, "What will", 34, 432, white);
+                drawText(renderer, uiFont, toUpper(you.getName()) + " do?", 34, 472, white);
+            } else if(menu == MOVES){
+                BattleMove& m = you.getMove(cursor);
+                string pw = m.getAttackPower() > 0 ? to_string(m.getAttackPower()) : "--";
+                drawText(renderer, uiFont, "Choose a move:", 34, 428, white);
+                drawText(renderer, smallFont, toUpper(m.getType()) + "   PWR " + pw +
+                         "   PP " + to_string(m.getCurrentPP()) + "/" + to_string(m.getMaxPP()), 34, 478, white);
+            } else if(menu == SWITCH_MENU){
+                drawText(renderer, uiFont, forcedSwitch ? "Send in which" : "Switch to which", 34, 432, white);
+                drawText(renderer, uiFont, "Pokemon?", 34, 472, white);
+            } else if(menu == MESSAGE){
+                if(msgIndex < msgQueue.size()) drawText(renderer, smallFont, msgQueue[msgIndex].message, 34, 448, white);
+                drawText(renderer, smallFont, "▶ Z", 500, 505, white);
+            } else {
+                drawText(renderer, uiFont, battle.playerWon() ? "You won!" : "You lost...", 34, 432, white);
+                drawText(renderer, smallFont, "Close the window to exit.", 34, 480, white);
+            }
+
+            //--- bottom-right options box ---
+            drawPanel3(renderer, 560, 400, 340, 140, white, white, outline);
+            if(menu == MAIN){
+                drawOption(renderer, uiFont, "BATTLE", 590, 432, cursor == 0, dark);
+                drawOption(renderer, uiFont, "SWITCH", 590, 482, cursor == 1, dark);
+            }
+            else if(menu == MOVES){
+                for(int i = 0; i < you.getMoveCount(); i++){
+                    int col = i % 2, row = i / 2;
+                    drawOption(renderer, smallFont, you.getMove(i).getName(),
+                               580 + col * 165, 420 + row * 46, cursor == i, typeColor(you.getMove(i).getType()));
+                }
+            }
+            else if(menu == SWITCH_MENU){
+                for(int i = 0; i < player.getTeamSize(); i++){
+                    BattlePokemon& p = player.getPokemon(i);
+                    string label = p.getName() + "  " + to_string(p.getCurrentHP()) + "/" + to_string(p.getMaxHP());
+                    drawOption(renderer, smallFont, label, 580, 415 + i * 30, cursor == i,
+                               p.isFainted() ? faintCol : dark);
+                }
+            }
+
+            SDL_RenderPresent(renderer);
+            SDL_Delay(16);
+        }
+
+        if(oppSprite)    SDL_DestroyTexture(oppSprite);
+        if(playerSprite) SDL_DestroyTexture(playerSprite);
+    }
+
+    delete playerPtr;
+    delete rivalPtr;
+    if(tinyFont)  TTF_CloseFont(tinyFont);
     if(smallFont) TTF_CloseFont(smallFont);
     if(uiFont)    TTF_CloseFont(uiFont);
     if(nameFont)  TTF_CloseFont(nameFont);
