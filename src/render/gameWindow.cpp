@@ -22,8 +22,8 @@ enum Menu { MAIN, MOVES, SWITCH_MENU, MESSAGE, OVER };
 static string toLower(string s){ for(char& c : s) c = tolower((unsigned char)c); return s; }
 static string toUpper(string s){ for(char& c : s) c = toupper((unsigned char)c); return s; }
 
-static void drawText(SDL_Renderer* renderer, TTF_Font* font,
-                     const string& text, int x, int y, SDL_Color color){
+//Draw a line of text at (x, y): render the glyphs to a surface, upload to a texture, blit it.
+static void drawText(SDL_Renderer* renderer, TTF_Font* font, const string& text, int x, int y, SDL_Color color){
     if(!font) return;
     SDL_Surface* surface = TTF_RenderUTF8_Blended(font, text.c_str(), color);
     if(!surface) return;
@@ -34,14 +34,13 @@ static void drawText(SDL_Renderer* renderer, TTF_Font* font,
     SDL_DestroyTexture(texture);
 }
 
+//Load a PNG file into a GPU texture (returns nullptr and logs on failure).
 static SDL_Texture* loadTexture(SDL_Renderer* renderer, const string& path){
-    SDL_Texture* tex = IMG_LoadTexture(renderer, path.c_str());
-    if(!tex) cout << "IMG_LoadTexture failed (" << path << "): " << IMG_GetError() << endl;
-    return tex;
+    return IMG_LoadTexture(renderer, path.c_str());
 }
 
-static void drawPanel3(SDL_Renderer* renderer, int x, int y, int w, int h,
-                       SDL_Color fill, SDL_Color mid, SDL_Color outer){
+//Draw a GBA-style box: three nested rects (dark outer outline, mid border, inner fill).
+static void drawPanel3(SDL_Renderer* renderer, int x, int y, int w, int h, SDL_Color fill, SDL_Color mid, SDL_Color outer){
     SDL_Rect r0 = { x, y, w, h };
     SDL_SetRenderDrawColor(renderer, outer.r, outer.g, outer.b, 255); SDL_RenderFillRect(renderer, &r0);
     SDL_Rect r1 = { x+3, y+3, w-6, h-6 };
@@ -50,6 +49,7 @@ static void drawPanel3(SDL_Renderer* renderer, int x, int y, int w, int h,
     SDL_SetRenderDrawColor(renderer, fill.r, fill.g, fill.b, 255); SDL_RenderFillRect(renderer, &r2);
 }
 
+//Draw a filled ellipse (grass platforms, party balls) one horizontal line per row.
 static void fillEllipse(SDL_Renderer* renderer, int cx, int cy, int rx, int ry, SDL_Color c){
     SDL_SetRenderDrawColor(renderer, c.r, c.g, c.b, 255);
     for(int dy = -ry; dy <= ry; dy++){
@@ -60,6 +60,7 @@ static void fillEllipse(SDL_Renderer* renderer, int cx, int cy, int rx, int ry, 
     }
 }
 
+//Draw an HP bar: a dark track with a colored fill whose width is `frac` (0..1) of it.
 static void drawBar(SDL_Renderer* renderer, int x, int y, int w, int h, float frac, SDL_Color col){
     if(frac < 0) frac = 0; if(frac > 1) frac = 1;
     SDL_SetRenderDrawColor(renderer, 56, 56, 60, 255);
@@ -68,18 +69,21 @@ static void drawBar(SDL_Renderer* renderer, int x, int y, int w, int h, float fr
     SDL_Rect fill = { x, y, (int)(w * frac), h }; SDL_RenderFillRect(renderer, &fill);
 }
 
+//Pick the HP-bar colour from how full it is: green > yellow > red.
 static SDL_Color hpColor(float frac){
     if(frac > 0.5f) return { 96, 200, 96, 255 };
     if(frac > 0.2f) return { 232, 200, 64, 255 };
     return { 220, 72, 72, 255 };
 }
 
+//Step `cur` toward `target` by at most `speed` (for the gliding HP bar).
 static float approach(float cur, float target, float speed){
     if(cur < target - speed) return cur + speed;
     if(cur > target + speed) return cur - speed;
     return target;
 }
 
+//Map a move's type to a display colour (for coloring move names in the menu).
 static SDL_Color typeColor(const string& t){
     if(t == "fire")     return { 230, 110,  60, 255 };
     if(t == "water")    return {  80, 140, 230, 255 };
@@ -101,11 +105,11 @@ static SDL_Color typeColor(const string& t){
     return { 90, 90, 100, 255 };   //normal / unknown
 }
 
-static void drawOption(SDL_Renderer* renderer, TTF_Font* font, const string& label,
-                       int x, int y, bool selected, SDL_Color color){
+//Draw one menu row, prefixed with a ▶ cursor when it is the highlighted option.
+static void drawOption(SDL_Renderer* renderer, TTF_Font* font, const string& label, int x, int y, bool selected, SDL_Color color){
     drawText(renderer, font, (selected ? "▶ " : "   ") + label, x, y, color);
 }
-
+//Draw a Status Box below the GBA-style box
 static void drawStatusBadge(SDL_Renderer* renderer, TTF_Font* font, int x, int y, const string& status){
     if(status.empty() || status == "none") return;
     string abbr; SDL_Color col; SDL_Color txt = { 250, 250, 250, 255 };
@@ -127,8 +131,7 @@ static void drawParty(SDL_Renderer* renderer, Trainer& t, int x, int y){
     for(int i = 0; i < t.getTeamSize(); i++){
         int cx = x + i * 26;
         fillEllipse(renderer, cx, y, 9, 9, SDL_Color{ 40, 40, 48, 255 });
-        SDL_Color c = t.getPokemon(i).isFainted() ? SDL_Color{ 120, 120, 130, 255 }
-                                                  : SDL_Color{ 96, 200, 110, 255 };
+        SDL_Color c = t.getPokemon(i).isFainted() ? SDL_Color{ 120, 120, 130, 255 } : SDL_Color{ 96, 200, 110, 255 };
         fillEllipse(renderer, cx, y, 7, 7, c);
     }
 }
@@ -139,16 +142,13 @@ void runGame(){
     IMG_Init(IMG_INIT_PNG);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
-    SDL_Window* window = SDL_CreateWindow("Pokemon Battle Simulator",
-        SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_SHOWN);
+    SDL_Window* window = SDL_CreateWindow("Pokemon Battle Simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_SHOWN);
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
 
     TTF_Font* nameFont  = TTF_OpenFont(FONT_PATH, 24);
     TTF_Font* uiFont    = TTF_OpenFont(FONT_PATH, 26);
     TTF_Font* smallFont = TTF_OpenFont(FONT_PATH, 18);
     TTF_Font* tinyFont  = TTF_OpenFont(FONT_PATH, 15);
-    if(!nameFont) cout << "TTF_OpenFont: " << TTF_GetError() << endl;
 
     SDL_Color dark    = { 56, 56, 64, 255 };
     SDL_Color white   = { 250, 250, 250, 255 };
@@ -187,8 +187,9 @@ void runGame(){
                     if((int)picks.size() < 3){
                         if(find(picks.begin(), picks.end(), selCursor) == picks.end())
                             picks.push_back(selCursor);
-                    } else {
-                        selecting = false;   //3 chosen -> start the battle
+                    } 
+                    else {
+                        selecting = false;   
                     }
                 }
             }
@@ -209,14 +210,13 @@ void runGame(){
         for(int i = 0; i < (int)roster.size(); i++){
             int col = i % COLS, row = i / COLS;
             bool picked = find(picks.begin(), picks.end(), i) != picks.end();
-            drawOption(renderer, smallFont, roster[i], 30 + col * 165, 74 + row * 22,
-                       i == selCursor, picked ? pickCol : dark);
+            drawOption(renderer, smallFont, roster[i], 30 + col * 165, 74 + row * 22, i == selCursor, picked ? pickCol : dark);
         }
 
         //preview sprite of the highlighted Pokemon
-        SDL_Rect pv = { 700, 250, 150, 150 };
+        SDL_Rect pv = { 680, 165, 175, 175 };
         if(preview) SDL_RenderCopy(renderer, preview, nullptr, &pv);
-        drawText(renderer, nameFont, toUpper(roster[selCursor]), 700, 405, dark);
+        drawText(renderer, nameFont, toUpper(roster[selCursor]), 700 , 330 , dark);
 
         //chosen team + controls
         string team = "Your team: ";
@@ -244,7 +244,7 @@ void runGame(){
         for(int i = 0; i < 3; i++) rivalTeam.push_back(getPokemon(roster[pool[i]]));
 
         playerPtr = new Trainer(yourTeam, "You");
-        rivalPtr  = new Trainer(rivalTeam, "Rival");
+        rivalPtr  = new Trainer(rivalTeam, "Opponent");
     }
 
     //================= BATTLE PHASE =================

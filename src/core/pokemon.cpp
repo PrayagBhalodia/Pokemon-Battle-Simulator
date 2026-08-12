@@ -4,7 +4,7 @@ using namespace std;
 Pokemon :: Pokemon(string name ,vector<string> type ,int maxHP,int attack,int speed,int defence,int sp_attack,int sp_defence){
     this->name=name;
     this->type=type;
-    this->level=50;
+    this->level=100;
     this->maxHP=maxHP;
     this->currentHP=maxHP;
     this->attack=attack;
