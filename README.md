@@ -27,18 +27,16 @@ effectiveness, status conditions, switching, and animated HP bars.
 
 ## Requirements
 
-- Linux (tested on Ubuntu; the default font path is Linux-specific — see *Notes*)
+- Linux (Arch or Debian/Ubuntu; the font paths are Linux-specific — see *Notes*)
 - A C++17 compiler (`g++`) and `cmake` (≥ 3.16)
 - SDL2 + the `ttf` and `image` add-ons
 - `curl` (to download the sprite assets)
 
-Install everything on Debian/Ubuntu:
+Install everything, download the sprites and build the game with one command
+(Arch and Debian/Ubuntu; may ask for your sudo password):
 
 ```bash
-sudo apt update
-sudo apt install build-essential cmake \
-                 libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev \
-                 curl
+bash setup.sh
 ```
 
 ---
@@ -48,16 +46,14 @@ sudo apt install build-essential cmake \
 From the project root:
 
 ```bash
-# 1. Download the Pokémon sprites (one-time; needs internet)
-bash assets/download_sprites.sh
+# 1. Install the libraries, download the sprites and build (one-time; needs internet)
+bash setup.sh
 
-# 2. Configure and build
-cmake -S . -B build
-cmake --build build
-
-# 3. Run — IMPORTANT: run from the project root so it can find assets/
+# 2. Run — IMPORTANT: run from the project root so it can find assets/
 ./build/battle_sim
 ```
+
+After changing the code, rebuild with `cmake --build build`.
 
 > The sprites are fetched from PokéAPI's sprite CDN into `assets/sprites/`
 > (git-ignored). The game must be launched from the project root because it
@@ -95,17 +91,17 @@ src/
   render/   gameWindow — the SDL2 window, team select, and battle screen
   main.cpp  entry point (just calls runGame())
 assets/
-  download_sprites.sh   fetches front/back sprites for the roster
-  sprites/              downloaded PNGs (git-ignored)
+  sprites/  downloaded PNGs (git-ignored)
+setup.sh    installs the libraries, downloads the sprites and builds
 ```
 
 ---
 
 ## Notes & Limitations
 
-- **Font path is Linux-specific:** `src/render/gameWindow.cpp` loads
-  `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`. On other systems, change
-  `FONT_PATH` to any `.ttf` you have.
+- **Font paths are Linux-specific:** the game looks for `DejaVuSans.ttf` in the
+  usual Debian/Ubuntu and Arch locations. If yours is somewhere else, add its
+  path to `FONT_PATHS` in `src/render/gameWindow.cpp` (any `.ttf` works).
 - The engine intentionally does **not** model some mechanics: stat-boost moves,
   recoil, flinch, multi-hit, weather, drain-healing, or STAB. Movesets are
   built from what the engine supports.

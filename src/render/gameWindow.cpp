@@ -15,12 +15,24 @@ using namespace std;
 
 static const int WINDOW_WIDTH  = 900;
 static const int WINDOW_HEIGHT = 540;
-static const char* FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
+//Where DejaVuSans lives on different distros; the first one that opens is used.
+static const char* FONT_PATHS[] = {
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",   //Debian / Ubuntu
+    "/usr/share/fonts/TTF/DejaVuSans.ttf",               //Arch
+};
 
 enum Menu { MAIN, MOVES, SWITCH_MENU, MESSAGE, OVER };
 
 static string toLower(string s){ for(char& c : s) c = tolower((unsigned char)c); return s; }
 static string toUpper(string s){ for(char& c : s) c = toupper((unsigned char)c); return s; }
+
+//Open the UI font at the given size, trying each known location.
+static TTF_Font* openFont(int size){
+    for(const char* path : FONT_PATHS)
+        if(TTF_Font* font = TTF_OpenFont(path, size)) return font;
+    cout << "Could not open DejaVuSans.ttf: " << TTF_GetError() << endl;
+    return nullptr;
+}
 
 //Draw a line of text at (x, y): render the glyphs to a surface, upload to a texture, blit it.
 static void drawText(SDL_Renderer* renderer, TTF_Font* font, const string& text, int x, int y, SDL_Color color){
@@ -145,10 +157,10 @@ void runGame(){
     SDL_Window* window = SDL_CreateWindow("Pokemon Battle Simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_SHOWN);
     SDL_Renderer* renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
 
-    TTF_Font* nameFont  = TTF_OpenFont(FONT_PATH, 24);
-    TTF_Font* uiFont    = TTF_OpenFont(FONT_PATH, 26);
-    TTF_Font* smallFont = TTF_OpenFont(FONT_PATH, 18);
-    TTF_Font* tinyFont  = TTF_OpenFont(FONT_PATH, 15);
+    TTF_Font* nameFont  = openFont(24);
+    TTF_Font* uiFont    = openFont(26);
+    TTF_Font* smallFont = openFont(18);
+    TTF_Font* tinyFont  = openFont(15);
 
     SDL_Color dark    = { 56, 56, 64, 255 };
     SDL_Color white   = { 250, 250, 250, 255 };
